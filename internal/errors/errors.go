@@ -1,7 +1,7 @@
 package errors
 
 type AppError struct {
-	StatusCode int    `json:"_"`
+	StatusCode int    `json:"status_code"`
 	Code       string `json:"code"`
 	Message    string `json:"message"`
 }

@@ -36,7 +36,9 @@ func main() {
 	uSvc := service.NewUserService(uRepo)
 	uHandler := handler.NewUserHandler(uSvc)
 
+
 	r := gin.Default()
+	r.Use(middleware.ErrorHandler())
 
 	//Public routes
 	r.POST("/api/v1/users/register", uHandler.Register)
@@ -56,7 +58,7 @@ func main() {
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{
-				"status": true,
+				"success": true,
 				"data":   user,
 			})
 

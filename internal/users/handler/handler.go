@@ -24,23 +24,14 @@ func (h *UserHandler) Register(c *gin.Context) {
 		c.Error(customError.NewAppError(http.StatusBadRequest, "INVALID_INPUT", err.Error()))
 		return
 	}
-	if _, err := h.svc.Register(c, req); err != nil {
+	user, err := h.svc.Register(c, req);
+	if  err != nil {
 			c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "user registered successfully"})
+	c.JSON(http.StatusOK, gin.H{"message": "user registered successfully", "data": user})
 }
 
-func (h *UserHandler) GetProfile(c *gin.Context) {
-	id := c.Param("id")
-	user, err := h.svc.GetProfile(c, id)
-	if err != nil {
-		c.Error(err)
-		return
-	}
-
-	c.JSON(http.StatusOK, user)
-}
 
 func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	id := c.Param("id")
@@ -61,12 +52,32 @@ func (h *UserHandler) Login (c *gin.Context) {
 	var req model.LoginRequest
 	if err:= c.ShouldBind(&req); err!=nil{
 		c.Error(customError.NewAppError(http.StatusBadRequest, "INVALID_INPUT", err.Error()))
-		return
+		return 
 	}
 	resp, err:=h.svc.Login(c.Request.Context(), req)
 	if err!= nil{
 		c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": resp})
+}
+
+
+func (h *UserHandler) GetProfile(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.Error(customError.NewAppError(http.StatusUnauthorized, "UNAUTHORIZED", "user not authenticated"))
+		return
+	}
+
+	user, err := h.svc.GetProfile(c.Request.Context(), userID.(string))
+	if err != nil {
+		c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    user,
+	})
 }
