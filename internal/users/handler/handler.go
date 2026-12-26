@@ -55,3 +55,18 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "user profile updated successfully"})
 }
+
+
+func (h *UserHandler) Login (c *gin.Context) {
+	var req model.LoginRequest
+	if err:= c.ShouldBind(&req); err!=nil{
+		c.Error(customError.NewAppError(http.StatusBadRequest, "INVALID_INPUT", err.Error()))
+		return
+	}
+	resp, err:=h.svc.Login(c.Request.Context(), req)
+	if err!= nil{
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
