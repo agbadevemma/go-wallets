@@ -6,7 +6,7 @@ type User struct {
 	Id           string     `json:"id"`
 	FullName     string     `json:"full_name"`
 	Email        string     `json:"email"`
-	PasswordHash string     `json:"_"`
+	PasswordHash string     `json:"-"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at,omitempty"`

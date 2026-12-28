@@ -10,9 +10,10 @@ import (
 
 type UserRepository interface {
 	Create(ctx context.Context, user *model.User) error
-	FindById(ctx context.Context, id string) (*model.User, error)
+	GetByID(ctx context.Context, id string) (*model.User, error)
 	FindByEmail(ctx context.Context, email string) (*model.User, error)
 	Update(ctx context.Context, user *model.User) error
+	CreateTx(ctx context.Context, tx *sql.Tx, user *model.User) error
 }
 
 type mysqlUserRepository struct {
@@ -28,7 +29,7 @@ func (r *mysqlUserRepository) Create(ctx context.Context, user *model.User) erro
 	return err
 }
 
-func (r *mysqlUserRepository) FindById(ctx context.Context, id string) (*model.User, error) {
+func (r *mysqlUserRepository) GetByID(ctx context.Context, id string) (*model.User, error) {
 	user := &model.User{}
 	err := r.db.QueryRowContext(ctx, "SELECT * FROM users WHERE id = ?", id).Scan(&user.Id, &user.FullName, &user.Email, &user.PasswordHash, &user.CreatedAt, &user.UpdatedAt, &user.DeletedAt)
 	if err != nil {
@@ -52,4 +53,9 @@ func (r *mysqlUserRepository) FindByEmail(ctx context.Context, email string) (*m
 func (r *mysqlUserRepository) Update(ctx context.Context, user *model.User) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE users SET full_name = ? WHERE id = ?", user.FullName, user.Id)
 	return err
+}
+
+func (r *mysqlUserRepository) CreateTx(ctx context.Context, tx *sql.Tx, user *model.User) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO users (id, full_name, email, password_hash) VALUES (?, ?, ?, ?)", user.Id, user.FullName, user.Email, user.PasswordHash)
+	return  err
 }
