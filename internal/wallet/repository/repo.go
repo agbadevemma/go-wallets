@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"database/sql"
 
 	"github.com/yourusername/go-wallets/internal/wallet/model"
@@ -24,8 +25,8 @@ func NewMysqlWalletRepository(db *sql.DB) WalletRepository {
 }
 
 func (r *mysqlWalletRepository) CreateWalletTx(ctx context.Context, tx *sql.Tx, wallet *model.Wallet) error {
-	query := `INSERT INTO wallets (id, user_id, balance, currency, status, version, is_active, created_at, updated_at) 
-			  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	query := `INSERT INTO wallets (id, user_id, balance, currency, status, version) 
+			  VALUES (?, ?, ?, ?, ?, ?)`
 
 	_, err := tx.ExecContext(ctx, query,
 		wallet.ID,
@@ -34,15 +35,12 @@ func (r *mysqlWalletRepository) CreateWalletTx(ctx context.Context, tx *sql.Tx, 
 		wallet.Currency,
 		wallet.Status,
 		wallet.Version,
-		wallet.IsActive,
-		wallet.CreatedAt,
-		wallet.UpdatedAt,
 	)
 	return err
 }
 
 func (r *mysqlWalletRepository) GetByUserID(ctx context.Context, userID string) (*model.Wallet, error) {
-	query := `SELECT id, user_id, balance, currency, status, version, is_active, created_at, updated_at 
+	query := `SELECT id, user_id, balance, currency, status, version, created_at, updated_at 
 			  FROM wallets WHERE user_id = ?`
 
 	row := r.db.QueryRowContext(ctx, query, userID)
@@ -55,12 +53,11 @@ func (r *mysqlWalletRepository) GetByUserID(ctx context.Context, userID string) 
 		&wallet.Currency,
 		&wallet.Status,
 		&wallet.Version,
-		&wallet.IsActive,
 		&wallet.CreatedAt,
 		&wallet.UpdatedAt,
 	)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if  errors.Is(err, sql.ErrNoRows)	 {
 			return nil, nil // No wallet found for the user
 		}
 		return nil, err

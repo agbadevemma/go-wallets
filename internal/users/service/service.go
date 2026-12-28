@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"net/http"
 	"time"
 	"uuid"
@@ -9,7 +11,9 @@ import (
 	"github.com/yourusername/go-wallets/internal/auth"
 	customError "github.com/yourusername/go-wallets/internal/errors"
 	"github.com/yourusername/go-wallets/internal/users/model"
-	"github.com/yourusername/go-wallets/internal/users/repository"
+	userRepo "github.com/yourusername/go-wallets/internal/users/repository"
+	walletModel "github.com/yourusername/go-wallets/internal/wallet/model"
+	walletRepo "github.com/yourusername/go-wallets/internal/wallet/repository"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -21,16 +25,18 @@ type UserService interface {
 }
 
 type userService struct {
-	repo repository.UserRepository
+	db         *sql.DB
+	userRepo   userRepo.UserRepository
+	walletRepo walletRepo.WalletRepository
 }
 
-func NewUserService(repo repository.UserRepository) UserService {
-	return &userService{repo: repo}
+func NewUserService(db *sql.DB, uRepo userRepo.UserRepository, wRepo walletRepo.WalletRepository) UserService {
+	return &userService{db: db, userRepo: uRepo, walletRepo: wRepo}
 }
 
 func (s *userService) Register(ctx context.Context, req model.CreateUserRequest) (*model.User, error) {
 	// Check if the email already exists
-	existingUser, _ := s.repo.FindByEmail(ctx, req.Email)
+	existingUser, _ := s.userRepo.FindByEmail(ctx, req.Email)
 	if existingUser != nil {
 		return nil, customError.NewAppError(http.StatusConflict, "EMAIL_ALREADY_REGISTERED", "this email already registered.")
 	}
@@ -46,14 +52,41 @@ func (s *userService) Register(ctx context.Context, req model.CreateUserRequest)
 		PasswordHash: string(passwordHash),
 	}
 
-	if err := s.repo.Create(ctx, user); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return nil, customError.ErrInternalServer
 	}
-	return user, nil
+
+	defer tx.Rollback() // Rollback the transaction if any error occurs
+
+	if err := s.userRepo.CreateTx(ctx, tx, user); err != nil {
+		return nil, customError.ErrInternalServer
+	}
+
+	wallet := &walletModel.Wallet{
+		ID:       uuid.New().String(),
+		UserID:   user.Id,
+		Balance:  0.0,
+		Currency: "USD",
+		Status:   "active",
+		Version:  1,
+	}
+
+	if err := s.walletRepo.CreateWalletTx(ctx, tx, wallet); err != nil {
+		fmt.Printf("err: %v\n", err)
+
+		return nil, customError.ErrInternalServer
+	}
+
+		if err := tx.Commit(); err != nil {
+			return nil, customError.ErrInternalServer
+		}
+
+	return s.userRepo.GetByID(ctx, user.Id)
 }
 
 func (s *userService) GetProfile(ctx context.Context, id string) (*model.User, error) {
-	user, err := s.repo.FindById(ctx, id)
+	user, err := s.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, customError.NewAppError(http.StatusNotFound, "USER_NOT_FOUND", "user not found")
 	}
@@ -61,7 +94,7 @@ func (s *userService) GetProfile(ctx context.Context, id string) (*model.User, e
 }
 
 func (s *userService) UpdateProfile(ctx context.Context, id string, req model.UpdateUserRequest) error {
-	user, err := s.repo.FindById(ctx, id)
+	user, err := s.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return customError.NewAppError(http.StatusNotFound, "USER_NOT_FOUND", "user not found")
 	}
@@ -69,7 +102,7 @@ func (s *userService) UpdateProfile(ctx context.Context, id string, req model.Up
 		Id:       id,
 		FullName: req.FullName,
 	}
-	err = s.repo.Update(ctx, user)
+	err = s.userRepo.Update(ctx, user)
 	if err != nil {
 		return customError.ErrInternalServer
 	}
@@ -77,7 +110,7 @@ func (s *userService) UpdateProfile(ctx context.Context, id string, req model.Up
 }
 
 func (s *userService) Login(ctx context.Context, req model.LoginRequest) (*model.LoginResponse, error) {
-	user, err := s.repo.FindByEmail(ctx, req.Email)
+	user, err := s.userRepo.FindByEmail(ctx, req.Email)
 	if err != nil {
 		return nil, customError.NewAppError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "invalid credentials")
 	}
